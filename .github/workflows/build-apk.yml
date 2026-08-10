@@ -1,0 +1,59 @@
+name: Build ProductPic APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.29.3'
+          channel: stable
+          cache: true
+
+      - name: Extract ProductPic project
+        run: |
+          unzip -o ProductPicAI_Offline_MVP.zip
+          cd ProductPicAI_Offline
+
+          cp pubspec.yaml /tmp/productpic_pubspec.yaml
+          cp -r lib /tmp/productpic_lib
+
+          flutter create \
+            --platforms=android \
+            --project-name productpic_ai_offline \
+            .
+
+          cp /tmp/productpic_pubspec.yaml pubspec.yaml
+          rm -rf lib
+          cp -r /tmp/productpic_lib lib
+
+      - name: Install dependencies
+        working-directory: ProductPicAI_Offline
+        run: flutter pub get
+
+      - name: Build release APK
+        working-directory: ProductPicAI_Offline
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProductPicAI-APK
+          path: ProductPicAI_Offline/build/app/outputs/flutter-apk/app-release.apk
