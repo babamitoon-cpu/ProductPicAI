@@ -14,11 +14,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Java
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -27,11 +28,23 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Check ZIP file
+        run: |
+          echo "Checking ProductPic ZIP..."
+          ls -lah
+          test -f ProductPicAI_Offline_MVP.zip
+
       - name: Extract ProductPic project
         run: |
+          rm -rf ProductPicAI_Offline
           unzip -o ProductPicAI_Offline_MVP.zip
-          cd ProductPicAI_Offline
 
+          echo "Project contents:"
+          ls -lah ProductPicAI_Offline
+
+      - name: Prepare Flutter Android project
+        working-directory: ProductPicAI_Offline
+        run: |
           cp pubspec.yaml /tmp/productpic_pubspec.yaml
           cp -r lib /tmp/productpic_lib
 
@@ -41,19 +54,47 @@ jobs:
             .
 
           cp /tmp/productpic_pubspec.yaml pubspec.yaml
+
           rm -rf lib
           cp -r /tmp/productpic_lib lib
 
-      - name: Install dependencies
+          echo "Updating image_gallery_saver_plus..."
+          sed -i 's/image_gallery_saver_plus: .*/image_gallery_saver_plus: ^4.0.1/' pubspec.yaml
+
+          echo "Final pubspec.yaml:"
+          cat pubspec.yaml
+
+      - name: Install Flutter dependencies
         working-directory: ProductPicAI_Offline
-        run: flutter pub get
+        run: |
+          flutter clean
+          flutter pub get
+
+      - name: Analyze Flutter project
+        working-directory: ProductPicAI_Offline
+        run: |
+          flutter analyze || true
 
       - name: Build release APK
         working-directory: ProductPicAI_Offline
-        run: flutter build apk --release
+        run: |
+          flutter build apk --release
+
+      - name: Verify APK
+        run: |
+          APK="ProductPicAI_Offline/build/app/outputs/flutter-apk/app-release.apk"
+
+          if [ ! -f "$APK" ]; then
+            echo "ERROR: APK tidak ditemukan!"
+            exit 1
+          fi
+
+          echo "APK berhasil dibuat:"
+          ls -lh "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: ProductPicAI-APK
           path: ProductPicAI_Offline/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
